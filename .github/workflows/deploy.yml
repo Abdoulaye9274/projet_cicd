@@ -1,0 +1,90 @@
+name: Déploiement Render
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Tag de l'image à déployer (ex : v1.2.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    environment:
+      name: production
+      url: ${{ vars.RENDER_APP_URL }}
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ inputs.version }}
+      APP_URL: ${{ vars.RENDER_APP_URL }}
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+
+    steps:
+      - name: Vérifier la configuration
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::error::Secret RENDER_DEPLOY_HOOK_URL manquant (Environment production)"
+            exit 1
+          fi
+          if [ -z "$APP_URL" ]; then
+            echo "::error::Variable RENDER_APP_URL manquante (Settings > Variables)"
+            exit 1
+          fi
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Connexion à GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Vérifier que l'image existe dans le registry
+        run: |
+          if ! docker manifest inspect "$IMAGE:$VERSION" > /dev/null; then
+            echo "::error::L'image $IMAGE:$VERSION n'existe pas dans le registry"
+            exit 1
+          fi
+
+      - name: Déclencher le déploiement sur Render
+        run: |
+          img_url=$(jq -rn --arg v "$IMAGE:$VERSION" '$v | @uri')
+          curl -fsS -X POST "${RENDER_DEPLOY_HOOK_URL}&imgURL=${img_url}" > /dev/null
+          echo "Déploiement de $IMAGE:$VERSION demandé à Render"
+
+      - name: Attendre que la version soit en ligne
+        run: |
+          deadline=$((SECONDS + 900))
+          while [ $SECONDS -lt $deadline ]; do
+            live=$(curl -fsS --max-time 60 "$APP_URL/version" || true)
+            if [ "$live" = "$VERSION" ] && curl -fsS --max-time 30 "$APP_URL/health" > /dev/null; then
+              echo "Version $VERSION en ligne sur $APP_URL"
+              exit 0
+            fi
+            echo "En attente... version en ligne : '${live:-indisponible}'"
+            sleep 15
+          done
+          echo "::error::La version $VERSION n'est pas en ligne après 15 minutes"
+          exit 1
+
+      - name: Faire pointer latest vers la version en production
+        run: docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$VERSION"
+
+      - name: Résumé
+        if: always()
+        run: |
+          echo "## Déploiement production" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Statut : **${{ job.status }}**" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Version : \`$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Image : \`$IMAGE:$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- URL : $APP_URL" >> "$GITHUB_STEP_SUMMARY"
