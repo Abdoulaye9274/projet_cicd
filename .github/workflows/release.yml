@@ -1,0 +1,146 @@
+name: Release - Publication et déploiement
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Exécuter les tests
+        run: npm test
+        env:
+          APP_VERSION: ${{ github.ref_name }}
+
+  previous-version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.previous.outputs.version }}
+
+    steps:
+      - name: Récupérer le code et les tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Déterminer la version de retour arrière
+        id: previous
+        env:
+          APP_URL: ${{ vars.RENDER_APP_URL }}
+        run: |
+          live=""
+          if [ -n "$APP_URL" ]; then
+            live=$(curl -fsS --max-time 90 "$APP_URL/version" || true)
+          fi
+          if echo "$live" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' && [ "$live" != "$GITHUB_REF_NAME" ]; then
+            previous="$live"
+          else
+            previous=$(git tag --list 'v*.*.*' --sort=-v:refname \
+              | awk -v cur="$GITHUB_REF_NAME" 'found { print; exit } $0 == cur { found = 1 }')
+          fi
+          echo "Version de retour arrière : ${previous:-aucune}"
+          echo "version=$previous" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    outputs:
+      image: ${{ steps.image.outputs.name }}
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Nom de l'image (minuscules obligatoires sur GHCR)
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Calculer les tags Docker
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=semver,pattern=v{{version}}
+            type=semver,pattern=v{{major}}.{{minor}}
+            type=sha,prefix=sha-
+            type=raw,value=latest
+
+      - name: Préparer Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Connexion à GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Construire et publier l'image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          build-args: APP_VERSION=${{ github.ref_name }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Créer la release GitHub
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Résumé
+        run: |
+          echo "## Image publiée" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Version : \`${GITHUB_REF_NAME}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit : \`${GITHUB_SHA}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Tags :" >> "$GITHUB_STEP_SUMMARY"
+          echo '${{ steps.meta.outputs.tags }}' | sed 's/^/  - `/; s/$/`/' >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: publish
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      version: ${{ github.ref_name }}
+    secrets: inherit
+
+  rollback:
+    needs: [previous-version, deploy]
+    if: failure() && needs.deploy.result == 'failure' && needs.previous-version.outputs.version != ''
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      version: ${{ needs.previous-version.outputs.version }}
+    secrets: inherit
