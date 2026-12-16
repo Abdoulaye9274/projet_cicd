@@ -2,7 +2,7 @@
 
 Mini serveur HTTP Node.js conteneurisé, testé, publié et déployé automatiquement.
 
-- **Application en ligne** : https://projet-cicd.onrender.com _(à remplacer par l'URL Render réelle)_
+- **Application en ligne** : https://projet-cicd-v1-0-0.onrender.com
 - **Registry** : GitHub Container Registry — `ghcr.io/abdoulaye9274/projet_cicd`
 - **Hébergement** : Render (Web Service basé sur une image Docker)
 
