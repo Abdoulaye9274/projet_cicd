@@ -20,6 +20,15 @@ function createServer() {
             return;
         }
 
+        // Version de l'image déployée (injectée au build Docker)
+        if (request.url === "/version") {
+            response.writeHead(200, {
+                "Content-Type": "text/plain; charset=utf-8"
+            });
+            response.end(`${process.env.APP_VERSION || "dev"}\n`);
+            return;
+        }
+
         response.writeHead(404, {
             "Content-Type": "text/plain; charset=utf-8"
         });

@@ -45,6 +45,17 @@ test("GET /health retourne OK", async () => {
     assert.equal(await response.text(), "OK\n");
 });
 
+// Test de la route version
+test("GET /version retourne la version de l'application", async () => {
+    const response = await fetch(`${baseUrl}/version`);
+
+    assert.equal(response.status, 200);
+    assert.equal(
+        await response.text(),
+        `${process.env.APP_VERSION || "dev"}\n`
+    );
+});
+
 // Test d'une route inexistante
 test("Une route inconnue retourne 404", async () => {
     const response = await fetch(`${baseUrl}/inconnue`);
