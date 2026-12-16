@@ -75,6 +75,7 @@ jobs:
 
       - name: Attendre que la version soit en ligne
         run: |
+          APP_URL="${APP_URL%/}"
           deadline=$((SECONDS + 900))
           while [ $SECONDS -lt $deadline ]; do
             live=$(curl -fsS --max-time 60 "$APP_URL/version" || true)
