@@ -1,4 +1,5 @@
-FROM node:24-alpine
+# Miroir Google de Docker Hub : évite la limite de téléchargements (429) de Docker Hub
+FROM mirror.gcr.io/library/node:24-alpine
 
 # Version publiée (tag Git), fournie par le workflow de release
 ARG APP_VERSION=dev
