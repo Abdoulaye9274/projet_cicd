@@ -57,20 +57,8 @@ jobs:
 
       - name: Déclencher le déploiement sur Render
         run: |
-          hook=$(printf '%s' "$RENDER_DEPLOY_HOOK_URL" | tr -d "[:space:]\"'")
-          case "$hook" in
-            https://api.render.com/deploy/srv-*\?key=*) ;;
-            *)
-              has_https=non; has_srv=non; has_key=non
-              case "$hook" in https://*) has_https=oui ;; esac
-              case "$hook" in *api.render.com/deploy/srv-*) has_srv=oui ;; esac
-              case "$hook" in *\?key=*) has_key=oui ;; esac
-              echo "::error::RENDER_DEPLOY_HOOK_URL invalide (${#hook} caractères). Attendu : https://api.render.com/deploy/srv-...?key=... Commence par https:// : $has_https, contient api.render.com/deploy/srv- : $has_srv, contient ?key= : $has_key"
-              exit 1
-              ;;
-          esac
           img_url=$(jq -rn --arg v "$IMAGE:$VERSION" '$v | @uri')
-          curl -fsS -X POST "${hook}&imgURL=${img_url}" > /dev/null
+          curl -fsS -X POST "${RENDER_DEPLOY_HOOK_URL}&imgURL=${img_url}" > /dev/null
           echo "Déploiement de $IMAGE:$VERSION demandé à Render"
 
       - name: Attendre que la version soit en ligne
