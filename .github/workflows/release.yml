@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Récupérer le code
@@ -31,7 +31,7 @@ jobs:
           APP_VERSION: ${{ github.ref_name }}
 
   previous-version:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.previous.outputs.version }}
 
@@ -51,11 +51,10 @@ jobs:
 
   publish:
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write
-
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v4
