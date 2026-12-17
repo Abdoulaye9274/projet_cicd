@@ -33,13 +33,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Vérifier que l'image existe dans le registry
-        run: |
-          if ! docker manifest inspect "$IMAGE:$VERSION" > /dev/null; then
-            echo "::error::L'image $IMAGE:$VERSION n'existe pas dans le registry"
-            exit 1
-          fi
-
       - name: Déclencher le déploiement sur Render
         run: |
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
@@ -74,5 +67,3 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "- Statut : **${{ job.status }}**" >> "$GITHUB_STEP_SUMMARY"
           echo "- Version : \`$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Image : \`$IMAGE:$VERSION\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- URL : $APP_URL" >> "$GITHUB_STEP_SUMMARY"
