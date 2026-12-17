@@ -8,10 +8,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: release
-  cancel-in-progress: false
-
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -70,9 +66,6 @@ jobs:
     permissions:
       contents: write
       packages: write
-    outputs:
-      image: ${{ steps.image.outputs.name }}
-
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v4

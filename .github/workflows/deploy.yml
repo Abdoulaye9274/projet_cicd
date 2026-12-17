@@ -20,27 +20,12 @@ jobs:
     environment:
       name: production
       url: ${{ vars.RENDER_APP_URL }}
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
     env:
       VERSION: ${{ inputs.version }}
       APP_URL: ${{ vars.RENDER_APP_URL }}
       RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
 
     steps:
-      - name: Vérifier la configuration
-        run: |
-          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
-            echo "::error::Secret RENDER_DEPLOY_HOOK_URL manquant (Environment production)"
-            exit 1
-          fi
-          if [ -z "$APP_URL" ]; then
-            echo "::error::Variable RENDER_APP_URL manquante (Settings > Variables)"
-            exit 1
-          fi
-          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
-
       - name: Connexion à GitHub Container Registry
         uses: docker/login-action@v3
         with:
@@ -57,6 +42,8 @@ jobs:
 
       - name: Déclencher le déploiement sur Render
         run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
           img_url=$(jq -rn --arg v "$IMAGE:$VERSION" '$v | @uri')
           curl -fsS -X POST "${RENDER_DEPLOY_HOOK_URL}&imgURL=${img_url}" > /dev/null
           echo "Déploiement de $IMAGE:$VERSION demandé à Render"
